@@ -4,29 +4,65 @@ import plotly.express as px
 import plotly.graph_objects as go
 from datetime import datetime
 import io
+import os
 
 # Configuración de la página
 st.set_page_config(page_title="CRM Alquiler de Camionetas", layout="wide", page_icon="🚐")
 
+# Nombre del archivo para persistencia
+DATA_FILE = 'datos_crm.csv'
+
+# Función para cargar datos desde archivo
+def cargar_datos():
+    if os.path.exists(DATA_FILE):
+        try:
+            df = pd.read_csv(DATA_FILE)
+            return df
+        except:
+            return pd.DataFrame(columns=[
+                'ID', 'Tipo_Cliente', 'Fecha_Servicio', 'Empresa', 'RUC', 
+                'Tiempo_Servicio_Dias', 'Precio', 'Conductor', 'Modelo', 
+                'Nombre_Contacto', 'Email', 'Telefono', 'Score_Credito', 
+                'Cantidad_Trabajadores'
+            ])
+    else:
+        return pd.DataFrame(columns=[
+            'ID', 'Tipo_Cliente', 'Fecha_Servicio', 'Empresa', 'RUC', 
+            'Tiempo_Servicio_Dias', 'Precio', 'Conductor', 'Modelo', 
+            'Nombre_Contacto', 'Email', 'Telefono', 'Score_Credito', 
+            'Cantidad_Trabajadores'
+        ])
+
+# Función para guardar datos en archivo
+def guardar_datos(df):
+    df.to_csv(DATA_FILE, index=False)
+
 # Inicializar session state para almacenar datos
 if 'datos' not in st.session_state:
-    st.session_state.datos = pd.DataFrame(columns=[
-        'ID', 'Tipo_Cliente', 'Fecha_Servicio', 'Empresa', 'RUC', 
-        'Tiempo_Servicio_Dias', 'Precio', 'Conductor', 'Modelo', 
-        'Nombre_Contacto', 'Email', 'Telefono', 'Score_Credito', 
-        'Cantidad_Trabajadores'
-    ])
-    st.session_state.contador_id = 1
+    st.session_state.datos = cargar_datos()
+    if not st.session_state.datos.empty:
+        st.session_state.contador_id = st.session_state.datos['ID'].max() + 1
+    else:
+        st.session_state.contador_id = 1
 
 # Función para agregar servicio
 def agregar_servicio(datos_servicio):
     nuevo_registro = pd.DataFrame([datos_servicio])
     st.session_state.datos = pd.concat([st.session_state.datos, nuevo_registro], ignore_index=True)
     st.session_state.contador_id += 1
+    guardar_datos(st.session_state.datos)
 
 # Función para eliminar servicio
 def eliminar_servicio(id_servicio):
     st.session_state.datos = st.session_state.datos[st.session_state.datos['ID'] != id_servicio]
+    guardar_datos(st.session_state.datos)
+
+# Función para actualizar servicio
+def actualizar_servicio(id_servicio, datos_actualizados):
+    idx = st.session_state.datos[st.session_state.datos['ID'] == id_servicio].index[0]
+    for key, value in datos_actualizados.items():
+        st.session_state.datos.at[idx, key] = value
+    guardar_datos(st.session_state.datos)
 
 # Función para exportar a Excel
 def exportar_excel(df):
@@ -37,6 +73,10 @@ def exportar_excel(df):
 
 # Título principal
 st.title("🚐 CRM - Alquiler de Camionetas")
+
+# Mostrar información de persistencia
+if not st.session_state.datos.empty:
+    st.success(f"✅ Datos cargados: {len(st.session_state.datos)} servicios registrados")
 
 # Crear pestañas
 tab1, tab2, tab3, tab4 = st.tabs(["📝 Nuevo Servicio", "📊 Dashboard", "📋 Gestión de Datos", "✏️ Editar Datos"])
@@ -123,6 +163,7 @@ with tab1:
                 }
                 agregar_servicio(datos_servicio)
                 st.success(f"✅ Servicio registrado exitosamente para {empresa}!")
+                st.balloons()
         else:
             if len(clientes_existentes) > 0:
                 datos_servicio = {
@@ -143,6 +184,7 @@ with tab1:
                 }
                 agregar_servicio(datos_servicio)
                 st.success(f"✅ Nuevo servicio registrado para {empresa}!")
+                st.balloons()
 
 # TAB 2: DASHBOARD
 with tab2:
@@ -320,19 +362,21 @@ with tab4:
         
         with col1:
             if st.button("💾 Actualizar Registro", type="primary", use_container_width=True):
-                idx = st.session_state.datos[st.session_state.datos['ID'] == id_seleccionado].index[0]
-                st.session_state.datos.at[idx, 'Fecha_Servicio'] = nueva_fecha
-                st.session_state.datos.at[idx, 'Tiempo_Servicio_Dias'] = nuevo_tiempo
-                st.session_state.datos.at[idx, 'Precio'] = nuevo_precio
-                st.session_state.datos.at[idx, 'Conductor'] = nuevo_conductor
-                st.session_state.datos.at[idx, 'Empresa'] = nueva_empresa
-                st.session_state.datos.at[idx, 'RUC'] = nuevo_ruc
-                st.session_state.datos.at[idx, 'Nombre_Contacto'] = nuevo_contacto
-                st.session_state.datos.at[idx, 'Email'] = nuevo_email
-                st.session_state.datos.at[idx, 'Telefono'] = nuevo_telefono
-                st.session_state.datos.at[idx, 'Score_Credito'] = nuevo_score
-                st.session_state.datos.at[idx, 'Modelo'] = nuevo_modelo
-                st.session_state.datos.at[idx, 'Cantidad_Trabajadores'] = nuevos_trabajadores
+                datos_actualizados = {
+                    'Fecha_Servicio': nueva_fecha,
+                    'Tiempo_Servicio_Dias': nuevo_tiempo,
+                    'Precio': nuevo_precio,
+                    'Conductor': nuevo_conductor,
+                    'Empresa': nueva_empresa,
+                    'RUC': nuevo_ruc,
+                    'Nombre_Contacto': nuevo_contacto,
+                    'Email': nuevo_email,
+                    'Telefono': nuevo_telefono,
+                    'Score_Credito': nuevo_score,
+                    'Modelo': nuevo_modelo,
+                    'Cantidad_Trabajadores': nuevos_trabajadores
+                }
+                actualizar_servicio(id_seleccionado, datos_actualizados)
                 st.success("✅ Registro actualizado exitosamente!")
                 st.rerun()
         
@@ -346,4 +390,4 @@ with tab4:
 
 # Footer
 st.markdown("---")
-st.markdown("**CRM Alquiler de Camionetas** | Desarrollado con Streamlit 🚐")
+st.markdown("**CRM Alquiler de Camionetas** | Desarrollado con Streamlit 🚐 | 💾 Datos guardados automáticamente")
